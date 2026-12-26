@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#0B8E4C"/>
+  <circle cx="256" cy="256" r="168" fill="#FFFFFF"/>
+  <g transform="translate(104,104) scale(4.75)">
+    <circle cx="32" cy="11" r="4.8" fill="#0B8E4C"/>
+    <path d="M20 20C23.5 16.5 40.5 16.5 44 20" stroke="#0B8E4C" stroke-width="4.8" stroke-linecap="round" fill="none"/>
+    <circle cx="53" cy="32" r="4.8" fill="#2563EB"/>
+    <path d="M44 20C47.5 23.5 47.5 40.5 44 44" stroke="#2563EB" stroke-width="4.8" stroke-linecap="round" fill="none"/>
+    <circle cx="32" cy="53" r="4.8" fill="#E11D48"/>
+    <path d="M44 44C40.5 47.5 23.5 47.5 20 44" stroke="#E11D48" stroke-width="4.8" stroke-linecap="round" fill="none"/>
+    <circle cx="11" cy="32" r="4.8" fill="#F59E0B"/>
+    <path d="M20 44C16.5 40.5 16.5 23.5 20 20" stroke="#F59E0B" stroke-width="4.8" stroke-linecap="round" fill="none"/>
+    <circle cx="32" cy="32" r="12" fill="#D97706"/>
+    <circle cx="32" cy="32" r="9.5" fill="#F59E0B"/>
+    <text x="32" y="36.2" text-anchor="middle" fill="#FFFFFF" font-size="11.2" font-weight="800" font-family="DejaVu Sans, Arial, sans-serif">Rp</text>
+  </g>
+</svg>

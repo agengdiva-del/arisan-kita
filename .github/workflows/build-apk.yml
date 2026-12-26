@@ -1,0 +1,163 @@
+name: Build ArisanKita Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build APK (Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK licenses & platform 37
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-37" "platform-tools" || true
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install npm dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Type-check web app
+        run: npm run lint
+
+      - name: Build web app (Vite + PWA)
+        run: npm run build
+
+      - name: Generate Android project (Capacitor)
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply ArisanKita APK launcher logo & splash screen
+        run: |
+          if [ -d "android-icons/res" ]; then
+            # Copy all pre-generated mipmap launcher icons, adaptive foreground, background color & splash
+            cp -rf android-icons/res/* android/app/src/main/res/
+
+            # Remove default Capacitor vector foreground/background XMLs so our custom logo always displays
+            rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+            rm -f android/app/src/main/res/drawable/ic_launcher_background.xml
+
+            # Replace any orientation-specific default splash PNGs with our branded splash
+            find android/app/src/main/res -type f -name "splash.png" -path "*/drawable-*" -exec cp -f android-icons/res/drawable/splash.png {} \;
+          else
+            echo "Warning: android-icons/res not found!"
+            exit 1
+          fi
+
+      - name: Configure ArisanKita app name & green status bar
+        run: |
+          if [ -f "android/app/src/main/res/values/strings.xml" ]; then
+            sed -i 's|<string name="app_name">.*</string>|<string name="app_name">ArisanKita</string>|g' android/app/src/main/res/values/strings.xml
+            sed -i 's|<string name="title_activity_main">.*</string>|<string name="title_activity_main">ArisanKita</string>|g' android/app/src/main/res/values/strings.xml
+          fi
+
+          if [ -f "android/app/src/main/res/values/styles.xml" ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/res/values/styles.xml")
+          txt = p.read_text(encoding="utf-8")
+          if "android:statusBarColor" not in txt:
+              txt = txt.replace(
+                  '<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">',
+                  '<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">\n        <item name="android:statusBarColor">#0B8850</item>\n        <item name="android:windowLightStatusBar">false</item>'
+              )
+              p.write_text(txt, encoding="utf-8")
+          PY
+          fi
+
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Rename Debug APK
+        run: |
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/ArisanKita-debug.apk
+          ls -lh artifacts/ArisanKita-debug.apk
+
+      - name: Build Signed Release APK (if keystore secrets are set)
+        id: release_apk
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            rm -f app/release.keystore
+            cp app/build/outputs/apk/release/app-release.apk ../artifacts/ArisanKita-release.apk
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Keystore secrets not configured; skipping signed release APK."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArisanKita-debug-apk
+          path: artifacts/ArisanKita-debug.apk
+          retention-days: 30
+
+      - name: Upload Release APK Artifact
+        if: steps.release_apk.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArisanKita-release-apk
+          path: artifacts/ArisanKita-release.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.apk
+          generate_release_notes: true

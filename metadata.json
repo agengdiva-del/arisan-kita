@@ -1,0 +1,6 @@
+{
+  "name": "ArisanKita",
+  "description": "Aplikasi pengelolaan arisan transparan dengan kocokan otomatis, pengingat tagihan bulanan, rekapitulasi pembayaran real-time, dan pelaporan riwayat transaksi akurat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
